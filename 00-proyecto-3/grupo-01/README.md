@@ -769,6 +769,169 @@ La Pico 2 W tiene generador de números aleatorios por hardware. `get_rand_32()`
 
 Si los pasos 1 a 3 funcionan, el proyecto es viable. Lo demás es interfaz y efectos, donde el grupo ya demostró avance.
 
+### v04 — adaptación a Daisy Seed
+
+Cómo pasar el proyecto de la Raspberry Pi Pico 2 W a una **Electrosmith Daisy Seed**. Los datos de la placa salen del [datasheet de la Daisy Seed v1.2.0](https://daisy.nyc3.cdn.digitaloceanspaces.com/products/seed/Daisy_Seed_datasheet.pdf) (18/03/2026). Según ese documento, las revisiones de hardware Rev4, Rev5 y Rev7 son compatibles pin a pin, así que la tabla de pines sirve para cualquiera de ellas. libDaisy detecta la revisión sola.
+
+#### Decisiones tomadas
+
+| # | Tema | Decisión |
+| - | ---- | -------- |
+| 1 | Placa | Daisy Seed (datasheet v1.2.0), no la Seed3. |
+| 2 | Audio | Se usa el códec de la Daisy. Entra un micrófono electret con preamplificador por **Audio In 1** y sale por **Audio Out 1** hacia el PAM8302. Se eliminan el INMP441 y el PCM5102A. |
+| 3 | Tarjeta SD | Lector microSD por **SDMMC de 4 bits** (D1 a D6), que es lo que soporta libDaisy. Se reemplaza el módulo SPI de afel.cl. |
+| 4 | Interfaz | Se eliminan el CD74HC4067 y el 74HC4051. Las perillas y los sliders van directo al ADC y los botones directo a GPIO. Los LEDs siguen por los 74HC595. |
+| 5 | Entorno | C++ con **libDaisy** y **DaisySP**. |
+
+#### Qué cambia respecto de la Pico 2 W
+
+| Tema | Pico 2 W | Daisy Seed | Consecuencia |
+| ---- | -------- | ---------- | ------------ |
+| Procesador | RP2350, 150 MHz | STM32H750 (Cortex-M7), 480 MHz | Sobra capacidad para encadenar los 9 efectos, incluidos Reverb y Pitching. |
+| RAM | 520 KB | 64 MB de SDRAM | La mezcla completa de 10 min **cabe en RAM**. Deja de existir el problema de memoria de v03. |
+| Entrada de audio | Micrófono I2S (INMP441) por PIO | Códec propio, entrada de **línea** (AC, 3,6 Vpp ≈ 1 Vrms) | Hace falta un preamplificador de micrófono. No hay que escribir un programa PIO. |
+| Salida de audio | DAC I2S (PCM5102A) | Códec propio, salida de línea (0 dBFS = 1 Vrms, 100 Ω) | La salida va directo al PAM8302. |
+| Entradas analógicas | 3 ADC | 12 ADC de 16 bits | Las 5 perillas y sliders entran sin multiplexor. |
+| GPIO | 26 | 31 | Los 13 botones entran sin multiplexor. |
+| Alimentación | USB 5 V | USB o VIN de **5 V a 17 V** | Se puede usar una sola fuente de 5 V para la Daisy y el amplificador. |
+| Tolerancia de los pines | 3,3 V | 5 V, salvo D17, D18, D21, D22 y D23 (solo 3,3 V) | Ninguna señal del proyecto supera 3,3 V, así que no hay riesgo. Igual no hay que conectar nada de 5 V a esos pines. |
+
+#### Tabla de pines optimizada
+
+Criterios usados:
+
+- Los pines con función fija (SDMMC en D1 a D6, I2C1 en D11 y D12, ADC en A0 a A4) se usan para eso.
+- Los 9 botones de efecto quedan en **pines físicos consecutivos (27 a 35)**, en el mismo orden que en la interfaz. Así el cableado de la zona de edición es un solo bloque.
+- Los botones usan la **resistencia pull-up interna** de la Daisy y el otro lado del botón va a GND, como en el datasheet (figura 1.5). Desaparecen las resistencias externas.
+- El 74HC595 queda en D7, D8 y D10, que también son los pines del SPI1 por hardware. Se puede manejar por software (bit-bang) o por SPI1 sin recablear.
+- El OE del 74HC595 pasa a un pin con timer (D14, `TIM4_CH2`) para controlar el brillo de los LEDs, como se sugirió en v03. Es opcional: si no se usa, OE va a GND.
+
+| Pin físico | Pin Daisy | Función | Se conecta a | Nombre | Antes en la Pico |
+| ---------- | --------- | ------- | ------------ | ------ | ---------------- |
+| 1 | D0 | GPIO entrada (pull-up) | Switch de encendido | `SwitchEncendido` | CD74HC4067 C12 |
+| 2 | D1 | SDMMC1_D3 | microSD DAT3 (+ pull-up 47 kΩ) | `sdD3` | — |
+| 3 | D2 | SDMMC1_D2 | microSD DAT2 (+ pull-up 47 kΩ) | `sdD2` | — |
+| 4 | D3 | SDMMC1_D1 | microSD DAT1 (+ pull-up 47 kΩ) | `sdD1` | — |
+| 5 | D4 | SDMMC1_D0 | microSD DAT0 (+ pull-up 47 kΩ) | `sdD0` | GPIO 16 (`sdDO`) |
+| 6 | D5 | SDMMC1_CMD | microSD CMD (+ pull-up 47 kΩ) | `sdCMD` | GPIO 3 (`sdDI`) |
+| 7 | D6 | SDMMC1_CK | microSD CLK (sin pull-up) | `sdCLK` | GPIO 2 |
+| 8 | D7 | GPIO salida | 74HC595 STCP (pin 12) | `lucecitasSTCP` | GPIO 7 |
+| 9 | D8 | GPIO salida (SPI1_SCK) | 74HC595 SHCP (pin 11) | `lucecitasSCHP` | GPIO 8 |
+| 10 | D9 | — | **Libre** | — | — |
+| 11 | D10 | GPIO salida (SPI1_MOSI) | 74HC595 DS (pin 14) del primero | `lucecitasDS` | GPIO 6 |
+| 12 | D11 | I2C1_SCL | Pantalla OLED SCL | `pantallaSCL` | GPIO 5 |
+| 13 | D12 | I2C1_SDA | Pantalla OLED SDA | `pantallaSDA` | GPIO 4 |
+| 14 | D13 | GPIO entrada (pull-up) | Botón reproducir | `botonReproducir` | CD74HC4067 C11 |
+| 15 | D14 | GPIO salida PWM (TIM4_CH2) | OE (pin 13) de ambos 74HC595 | `lucecitasOE` | — (nuevo, opcional) |
+| 16 | Audio In 1 | Entrada de audio | Salida del preamplificador del micrófono | `micIn` | INMP441 en GPIO 19, 27 y 28 |
+| 17 | Audio In 2 | Entrada de audio | **Libre** | — | — |
+| 18 | Audio Out 1 | Salida de audio | PAM8302 A+ (A− a GND) | `audioOut` | PCM5102A en GPIO 20, 21 y 22 |
+| 19 | Audio Out 2 | Salida de audio | **Libre** | — | — |
+| 20 | AGND | Tierra analógica | Unir a DGND (pin 40), obligatorio según el datasheet | — | — |
+| 21 | +3V3A | 3,3 V analógico (solo salida) | Perillas, sliders y preamplificador del micrófono | — | — |
+| 22 | A0 / D15 | ADC | Perilla de volumen general | `volumenGeneral` | 74HC4051 Q0 |
+| 23 | A1 / D16 | ADC | Perilla de volumen específico | `volumenEspecifico` | 74HC4051 Q1 |
+| 24 | A2 / D17 | ADC | Slider de la sección 1 (efectos 0 a 2) | `fx0al2` | 74HC4051 Q4 |
+| 25 | A3 / D18 | ADC | Slider de la sección 2 (efectos 3 a 5) | `fx3al5` | 74HC4051 Q3 |
+| 26 | A4 / D19 | ADC | Slider de la sección 3 (efectos 6 a 8) | `fx6al8` | 74HC4051 Q2 |
+| 27 | D20 | GPIO entrada (pull-up) | Botón Attack | `fxAttack` | CD74HC4067 C0 |
+| 28 | D21 | GPIO entrada (pull-up) | Botón Release | `fxRelease` | CD74HC4067 C1 |
+| 29 | D22 | GPIO entrada (pull-up) | Botón High-pass | `fxHighPassF` | CD74HC4067 C2 |
+| 30 | D23 | GPIO entrada (pull-up) | Botón Pitching | `fxPitching` | CD74HC4067 C3 |
+| 31 | D24 | GPIO entrada (pull-up) | Botón Reverb | `fxReverb` | CD74HC4067 C4 |
+| 32 | D25 | GPIO entrada (pull-up) | Botón Trémolo | `fxTremolo` | CD74HC4067 C5 |
+| 33 | D26 | GPIO entrada (pull-up) | Botón Bit crushing | `fxBitCrushing` | CD74HC4067 C6 |
+| 34 | D27 | GPIO entrada (pull-up) | Botón Ring modulator | `fxRingModulator` | CD74HC4067 C7 |
+| 35 | D28 | GPIO entrada (pull-up) | Botón Velocidad | `fxVelocidad` | CD74HC4067 C8 |
+| 36 | D29 | GPIO entrada (pull-up) | Botón guardar | `guardarEdicion` | CD74HC4067 C9 |
+| 37 | D30 | GPIO entrada (pull-up) | Botón grabar | `botonGrabar` | CD74HC4067 C10 |
+| 38 | +3V3D | 3,3 V digital (solo salida) | VCC de los 74HC595, la OLED y la microSD | — | — |
+| 39 | VIN | Alimentación (5 V a 17 V) | Fuente externa de 5 V | — | — |
+| 40 | DGND | Tierra digital | GND común de todo el circuito | — | — |
+
+**Resumen:** se usan 30 de los 31 GPIO y queda libre D9. También quedan libres Audio In 2 y Audio Out 2. D29 y D30 son los pines del segundo USB; mientras no se use ese USB funcionan como GPIO normales. La programación y el monitor serial van por el micro USB de la placa.
+
+Las LEDs no cambian: siguen en Q0 a Q7 del primer 74HC595 y en Q0 del segundo, encadenado desde Q7S. Lo único nuevo es el OE.
+
+#### Audio: conexión del micrófono y del parlante
+
+- **Micrófono.** La entrada de la Daisy es de línea (unos 1 Vrms). Un micrófono electret solo entrega milivolts, así que necesita un preamplificador, por ejemplo un módulo MAX9814 con control automático de ganancia. Se alimenta desde +3V3A (pin 21) para tener menos ruido y su salida va a Audio In 1 (pin 16). La entrada de la Daisy está acoplada en AC, así que el offset DC del módulo no es problema.
+- **Parlante.** Audio Out 1 (pin 18) va a A+ del PAM8302 y A− va a AGND. El PAM8302 se alimenta con los 5 V de la fuente externa, no con la Daisy, porque la Daisy no tiene una salida de 5 V.
+- **Volumen.** Los dos volúmenes se aplican por software, multiplicando la señal. No hacen falta potenciómetros de audio.
+- **Acople.** Sigue valiendo lo de v03: la mezcla se detiene mientras se graba, así que el parlante no se mete en el micrófono.
+
+#### Alimentación y tierras
+
+- Una fuente de 5 V (al menos 1 A, por el parlante de 3 W) alimenta VIN (pin 39) y el PAM8302. El datasheet indica que es seguro conectar VIN y el USB al mismo tiempo, así que se puede programar con la fuente conectada.
+- **AGND (20) y DGND (40) tienen que estar unidos.** El datasheet lo exige en todas las aplicaciones.
+- Hay que separar lo analógico (perillas, sliders, micrófono) en +3V3A y lo digital (74HC595, OLED, microSD) en +3V3D.
+
+#### Tarjeta microSD por SDMMC
+
+- Hace falta un lector microSD **sin regulador ni conversor de nivel**, que deje accesibles las 4 líneas de datos (DAT0 a DAT3), CMD y CLK, alimentado a 3,3 V. Los módulos SPI baratos, como el del BOM actual, traen un buffer que no deja funcionar el modo SDMMC.
+- El datasheet pide **pull-ups de 47 kΩ** en DAT0 a DAT3 y CMD, pero no en CLK. En la figura 1.6 la alimentación de esas resistencias aparece como "21 +3V3_D", y el pin 21 es +3V3A según la tabla 2. Esto se señala más abajo como duda.
+- Los cables entre la Daisy y la SD tienen que ser cortos y de largo parecido (el datasheet de la Seed3 recomienda menos de 120 mm y menos de 10 mm de diferencia entre líneas). Si en protoboard falla el modo de 4 bits, se puede usar el **modo de 1 bit** desconectando DAT1 a DAT3, a cambio de menos velocidad.
+- En libDaisy se usan `SdmmcHandler` y `FatFSInterface`.
+
+#### Equivalencias de código: Pico SDK → libDaisy
+
+| Parte | Pico SDK (actual) | libDaisy / DaisySP |
+| ----- | ----------------- | ------------------ |
+| Inicio | `stdio_init_all()` | `DaisySeed hw; hw.Init();` |
+| Botones | `BotonGrupo1` con multiplexor y pull-down externa | `Switch` (incluye anti-rebote) con pull-up interna. **La lógica se invierte**: presionado = LOW. |
+| Perillas y sliders | `hardware_adc` + 74HC4051 | `AdcChannelConfig::InitSingle()` por pin y `hw.adc.GetFloat(i)` (0,0 a 1,0) |
+| LEDs | 74HC595 manual | El mismo 74HC595 con `GPIO` (bit-bang) o `SpiHandle` en SPI1 |
+| Pantalla | `hardware_i2c` | `OledDisplay` con el driver SSD1306 por I2C de libDaisy (`dev/oled_ssd130x.h`) |
+| Audio | `pico_audio_i2s` + PIO para el micrófono | `hw.StartAudio(callback)`. El callback recibe la entrada y escribe la salida en bloques. |
+| SD | FatFs en SPI1 (`LectorSD`) | `SdmmcHandler` + `FatFSInterface` |
+| Audio en RAM | Arreglos en SRAM | Buffers con `DSY_SDRAM_BSS` en los 64 MB de SDRAM |
+| Segundo núcleo | `multicore_launch_core1` | **No hace falta.** El audio corre en una interrupción (DMA), así que una actualización lenta de la pantalla en el `while` no corta el sonido. |
+| Aleatoriedad | `get_rand_32()` | Generador por hardware del STM32 (`daisy::Random`) |
+| Efectos | `Velocidad`, `Tono` propios | DaisySP trae `Svf` (high-pass), `Tremolo`, `Decimator` (bit crushing), `PitchShifter`, `Oscillator` (para el ring modulator) y `ReverbSc`. En versiones recientes `ReverbSc` está en el paquete aparte **DaisySP-LGPL**. |
+
+Los nombres de clases de libDaisy y DaisySP hay que confirmarlos con la versión que se descargue.
+
+#### Puntos de v03 que cambian
+
+| v03 | Con la Daisy Seed |
+| --- | ----------------- |
+| 30 s no caben en RAM; se recomendaba volver a 10 s | 30 s caben de sobra: unos 5,8 MB a 48 kHz en `float`. Volver a 10 s deja de ser necesario por memoria. |
+| Archivo maestro de 10 min en la SD, leído en streaming | El maestro puede vivir **completo en la SDRAM** mientras la máquina está encendida y copiarse a la SD solo al guardar. |
+| Micrófono por PIO, sin código existente | Lo resuelve el códec. Ya no hace falta PIO. |
+| Pantalla bloquea el audio; pasar el audio al núcleo 1 | No aplica: el audio va por interrupción. |
+| Pitching difícil | DaisySP trae `PitchShifter`. Pasa de dificultad alta a media. |
+| Conflicto de pines entre `LectorSD` (SPI1 en GPIO 8 a 11) y la tabla de conexiones | No aplica: la SD tiene pines propios (D1 a D6). |
+| Código en hardware real (`50n1d0-v08`, `proyecto-03-v01`) | **Hay que reescribirlo** para libDaisy. La lógica (modos, estados de LEDs, `Velocidad`, `Tono`) se puede portar, pero el acceso al hardware cambia completo. |
+
+#### Cambios en el BOM
+
+| Acción | Componente | Motivo |
+| ------ | ---------- | ------ |
+| Sale | Raspberry Pi Pico 2 W | La reemplaza la Daisy Seed. |
+| Sale | Micrófono I2S INMP441 | Se usa la entrada del códec. |
+| Sale | PCM5102A | Se usa la salida del códec. |
+| Sale | CD74HC4067 (×2) | Los botones van directo a GPIO. |
+| Sale | 74HC4051 | Las perillas y sliders van directo al ADC. |
+| Sale | Lector SD SPI (afel.cl) | No es compatible con SDMMC. |
+| Entra | Daisy Seed | Placa principal. |
+| Entra | Preamplificador de micrófono electret (p. ej. MAX9814) | La entrada de la Daisy es de línea. |
+| Entra | Lector microSD con SDMMC de 4 bits, 3,3 V, sin conversor de nivel | Ver la sección de la tarjeta microSD. |
+| Entra | 5 resistencias de 47 kΩ | Pull-ups de la SD. |
+| Entra | Fuente de 5 V y al menos 1 A, con su conector | Alimenta VIN y el PAM8302. |
+| Se mantiene | PAM8302, parlante, OLED, 74HC595 (×2), botones, potenciómetros, sliders, LEDs y sus resistencias | Sin cambios. |
+
+No se agregan precios porque no se han cotizado la Daisy Seed, el preamplificador ni el lector en Chile.
+
+#### Dudas pendientes (a definir por el grupo)
+
+1. **Frecuencia de muestreo y formato de la mezcla.** Determina cuánto ocupa el maestro de 10 min en la SDRAM (64 MB): 48 kHz en 16 bits son ~57,6 MB (justo), 32 kHz en 16 bits son ~38,4 MB, y en `float` a 48 kHz (~115 MB) no cabe.
+2. **Duración de la grabación (10 o 30 s).** La memoria ya no obliga a elegir 10 s, así que es una decisión de diseño.
+3. **LED de Velocidad.** Puede seguir en el segundo 74HC595 (como ahora) o pasar directo a D9, que está libre, y eliminar ese integrado. Si pasa a D9, su brillo no lo controlaría el OE de los 595.
+4. **Alimentación de los pull-ups de la SD.** La figura 1.6 del datasheet dice "21 +3V3_D", pero el pin 21 es +3V3A. Hay que confirmar si se conectan a +3V3D (pin 38), que sería lo coherente para una señal digital.
+5. **Corriente disponible en +3V3A y +3V3D.** El datasheet no indica cuánta corriente entregan. Con la OLED, la SD y los 74HC595 en +3V3D conviene medirla o consultarla antes de cerrar el circuito.
+6. **Modelo de lector microSD y de preamplificador.** Falta elegir uno disponible en Chile que cumpla las condiciones de arriba.
+7. **Brillo de los LEDs por OE.** Si se usa, hay que confirmar que `PWMHandle` de libDaisy soporta TIM4 en D14. Si no, el PWM se puede hacer por software en el mismo pin.
+
 ## Bibliografía
 
 * Analogue Media Technologies. (2025, 18 de marzo). *C-20 black audio cassettes*. https://www.duplication.com/c-20-black-audio-cassettes.html
