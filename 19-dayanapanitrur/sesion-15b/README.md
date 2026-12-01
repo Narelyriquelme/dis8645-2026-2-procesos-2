@@ -10,10 +10,6 @@ ahora comprar materiales
 
 ---
 
-voy a definir a detalle la funcionalidad de los efectos con la daisy
-
----
-
 oficialmente:
 
 **antecedentes y fundamentos:**
@@ -36,6 +32,20 @@ oficialmente:
 - decisiones de interfaz claras
 - detallar lo que se logró, y lo que mejorarían en futuras versiones
 
+---
+
+voy a definir a detalle la funcionalidad de los efectos con la daisy
+
+---
+
+### pseudocódigo efectos
+
 ## encargos
+
+encargo para mí, después de haber hecho funcionar los efectos:
+
+revisar este referente, algo hermoso que tienes es que tiene una perilla macro que hace que todos los parámetros se muevan a la vez
+
+https://babyaud.io/transit?srsltid=AY6E9600BQ7cHvgntmVjR_ZIw82hEfddVRJ28nGljmmwzadAFoh9Ea2e
 
 ## lectura
