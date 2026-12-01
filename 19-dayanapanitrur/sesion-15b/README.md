@@ -36,9 +36,24 @@ oficialmente:
 
 voy a definir a detalle la funcionalidad de los efectos con la daisy
 
+> (todos los efectos tienen dos parámetros controlables, algunos tienen un parámetro que por ahora como somos personas muy visuales le diremos que es como una opacidad del efecto en el audio)
+
 ---
 
 ### pseudocódigo efectos
+
+**Estado inicial**
+
+* El audio grabado está sonando en bucle, esperando para ser editado.
+* El audio se escucha a velocidad normal y sin ninguna alteración.
+* El encoder parte en la primera posición y ningún efecto está guardado todavía.
+
+**Modificar efectos**
+
+* Para elegir un efecto se puede recorrer 9 posiciones girando el encoder, siendo la primera el estado neutro del audio sin efectos y las siguientes 8 corresponden a cada uno de los efectos.
+* Cuando se entra a la posición de un efecto, este se activa y transforma el sonido que está en bucle.
+* Mientras se está posicionado en ese efecto, las **dos perillas** modifican dos parámetros correspondientes a cada efecto.
+* Para guardar el efecto se presiona el botón del encoder.
 
 ## encargos
 
