@@ -8,7 +8,7 @@ Ayer? Isi subió los .mp3 a nuestra carpeta de Drive, hoy en la mañana revisé 
 
 Pedimos la Raspi para poder comenzar a trabajar como se debe. Emi nos dijo que había que soldar las placas; podía hacerlo ella si le traíamos el cautín, o podíamos hacerlo nosotros mismos. Decidimos hacerlo nosotros mismos, and in hindsight, fue un grave error.
 
-Primero soldamos solo un lado una placa para que Aarón nos confirmara que lo estábamos haciendo bien (we weren't)
+Primero soldamos solo un lado de una placa para que Aarón nos confirmara que lo estábamos haciendo bien (we weren't)
 
 ![Mitad Raspi soldada](./imagenes/raspi-half.jpg)
 
