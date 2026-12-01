@@ -19,3 +19,5 @@ Terminamos de soldar la placa, nuevamente le pedimos a Aarón su visto bueno i.e
 Soldamos dos placas más, una extra para nosotros y otra para otro grupo que tampoco tenía su raspi soldada. Luego de esto volvimos a la sala de taller (porque estábamos en el LID haciendo todo esto) para confirmar que soldamos las placas bien. Y bueno, Emi nos informó que NO, NO LAS SOLDAMOS BIEN. Las patitas quedaron hacia afuera (como \\_/), así que no cabrían en una protoboard. Por suerte Emi ofreció arreglar nuestro cagazo, lo cual hizo successfully yipee
 
 ![Raspi arreglada](./imagenes/raspi-fixed.jpg)
+
+Ahora as I'm writing this, we're testing whether the screen works. Initially we were worried bc the Wokwi sim's screen had 9? pins, and this physical screen has 14; turns out that the extra 5 pins were for the touchscreen, and since we're not dealing with that, there's no need to connect those pins
